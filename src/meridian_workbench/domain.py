@@ -32,6 +32,7 @@ class RejectCategory(StrEnum):
     RULE_FAILURE = "RULE_FAILURE"  # readable, but it breaks a business rule
     DUPLICATE = "DUPLICATE"  # a repeat of a key we already kept
     MISSING_SOURCE = "MISSING_SOURCE"
+    CONTRACT = "CONTRACT" # readable, nut it breaks a data contract.
  
  
 class SuggestionStatus(StrEnum):

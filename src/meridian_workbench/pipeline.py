@@ -1,11 +1,11 @@
 """Run the attention report: intake gates, batch identity, rules, suggestions, rerun."""
- 
+
 import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
- 
+
 from meridian_workbench.ai_client import Caller, get_suggestion
 from meridian_workbench.batch import (
     batch_id_for,
@@ -22,11 +22,13 @@ from meridian_workbench.domain import (
     RejectedRecord,
     ShipmentInfo,
     SourceEvidence,
+    SuggestionStatus,
     SupportCase,
 )
 from meridian_workbench.errors import IntakeError, ReconciliationError
 from meridian_workbench.llm_client import call_model
 from meridian_workbench.loaders import load_cases, load_inventory, load_notes, load_shipments
+from meridian_workbench.logs import RunLogger, timed
 from meridian_workbench.reconcile import (
     REQUIRED_SOURCES,
     apply_duplicate_policy,
@@ -34,9 +36,10 @@ from meridian_workbench.reconcile import (
     reconcile,
     require_sources,
 )
+from meridian_workbench.report import COUNT_ORDER, build_run_report
 from meridian_workbench.results import build_result, suggestion_to_dict
- 
- 
+
+
 @dataclass(frozen=True)
 class Intake:
     cases: list[SupportCase]
@@ -45,27 +48,38 @@ class Intake:
     inventory: dict[str, InventoryInfo]
     ledgers: list[Ledger]
     rejected: list[RejectedRecord]
- 
- 
-def run_intake(data_dir: Path, settings: Settings, out_dir: Path) -> Intake:
-    """Steps in order: files, rows, duplicates, quarantine, gate, re-con."""
+
+
+def run_intake(
+    data_dir: Path, settings: Settings, out_dir: Path, logger: RunLogger | None = None
+) -> Intake:
+    """Steps in order: files, rows, duplicates, quarantine, gate, books."""
     require_sources(data_dir)
     case_rows, cases_ledger = load_cases(data_dir / "cases.csv")
     notes, notes_ledger = load_notes(data_dir / "notes.json")
     shipments, shipments_ledger = load_shipments(data_dir / "shipments.csv")
     inventory, inventory_ledger = load_inventory(data_dir / "inventory.csv")
     case_rows = apply_duplicate_policy(case_rows, cases_ledger, settings.duplicate_policy)
- 
+
     ledgers = [cases_ledger, notes_ledger, shipments_ledger, inventory_ledger]
     rejected = [record for ledger in ledgers for record in ledger.rejected]
-    
     write_quarantine(
         rejected, out_dir / "quarantine.csv"
     )  # written before any gate can halt the run
-
     for ledger in ledgers:
         check_quality(ledger, settings.max_quarantine_share)
         reconcile(ledger)
+        if logger:
+            logger.log(
+                "intake",
+                source=ledger.source,
+                status="RECONCILED",
+                counts={
+                    "input": ledger.input_rows,
+                    "accepted": ledger.accepted,
+                    "quarantined": len(ledger.rejected),
+                },
+            )
     return Intake(
         cases=[case for _, case in case_rows],
         notes=notes,
@@ -74,21 +88,39 @@ def run_intake(data_dir: Path, settings: Settings, out_dir: Path) -> Intake:
         ledgers=ledgers,
         rejected=rejected,
     )
- 
- 
-def process_cases(intake: Intake, settings: Settings, caller: Caller) -> list[dict[str, Any]]:
+
+
+def process_cases(
+    intake: Intake, settings: Settings, caller: Caller, logger: RunLogger | None = None
+) -> list[dict[str, Any]]:
     contexts = build_contexts(intake.cases, intake.notes, intake.shipments, intake.inventory)
     results = []
     for context in contexts:
         note = context.notes[-1] if context.notes else None  # the latest note wins
         result = build_result(context.case, note, settings.batch_date)
         if result["needs_interpretation"] and note is not None:
-            suggestion = get_suggestion(context.case.case_id, note, settings, caller=caller)
+            with timed() as timing:
+                suggestion = get_suggestion(context.case.case_id, note, settings, caller=caller)
             result["suggestion"] = suggestion_to_dict(suggestion)
+            if logger:
+                meta = suggestion.meta
+                logger.log(
+                    "suggestion",
+                    source=note.note_id,
+                    status=str(suggestion.status),
+                    latency_ms=timing.get("latency_ms"),
+                    usage={"input": meta.input_tokens, "output": meta.output_tokens}
+                    if meta
+                    else None,
+                    # an abstain reason is written by the model and can paraphrase the note
+                    detail=None
+                    if suggestion.status is SuggestionStatus.ABSTAINED
+                    else suggestion.reason or (meta.detail if meta else None),
+                )
         results.append(result)
     return results
- 
- 
+
+
 def build_summary(
     batch_id: str,
     attempt_id: str,
@@ -143,8 +175,8 @@ def build_summary(
             for record in intake.rejected
         ],
     }
- 
- 
+
+
 def run_batch(data_dir: Path, settings: Settings, caller: Caller = call_model) -> dict[str, Any]:
     """Run one batch, or return the finished result of an earlier attempt at the same batch."""
     require_sources(data_dir)
@@ -160,32 +192,39 @@ def run_batch(data_dir: Path, settings: Settings, caller: Caller = call_model) -
     out_dir = settings.output_dir / "batches" / batch_id
     attempt = new_attempt_id()
     summary_path = out_dir / "summary.json"
- 
+    logger = RunLogger(out_dir / "run.log.jsonl", batch_id, attempt)
+
     if (
         summary_path.is_file()
     ):  # the marker is written last, so its presence means the batch finished
         log_attempt(out_dir, attempt, "reused finished batch; no work repeated")
+        logger.log("rerun", status="REUSED", detail="finished batch found; no work repeated")
         return json.loads(summary_path.read_text(encoding="utf-8"))
- 
+
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        intake = run_intake(data_dir, settings, out_dir)
-        results = process_cases(intake, settings, caller)
+        intake = run_intake(data_dir, settings, out_dir, logger)
+        results = process_cases(intake, settings, caller, logger)
         if len(results) != intake.ledgers[0].accepted:
             raise ReconciliationError(
                 f"{len(results)} results for {intake.ledgers[0].accepted} accepted cases"
             )
     except IntakeError as problem:
         log_attempt(out_dir, attempt, f"halted: {problem}")
+        logger.log("halt", status="HALTED", detail=str(problem))
         raise
- 
+
     write_json_atomic(out_dir / "attention_report.json", results)
     summary = build_summary(batch_id, attempt, settings, intake, results)
-    write_json_atomic(summary_path, summary)
+    newest_scan = max((s.last_scan_date for s in intake.shipments.values()), default=None)
+    report = build_run_report(summary, results, settings, newest_scan)
+    write_json_atomic(out_dir / "run_report.json", report)
+    logger.log("report", status="COMPLETED", counts=report["counts"])
+    write_json_atomic(summary_path, summary)  # written last: it means "finished"
     log_attempt(out_dir, attempt, "completed")
     return summary
- 
- 
+
+
 def main() -> int:
     settings = load_settings()
     try:
@@ -193,7 +232,7 @@ def main() -> int:
     except IntakeError as problem:
         print(f"HALTED: {problem}", file=sys.stderr)
         return 2
- 
+
     for record in summary["rejected"]:
         print(
             f"REJECTED {record['source']} row {record['row_number']} "
@@ -219,5 +258,9 @@ def main() -> int:
             print(f"    suggestion ({s['mode']}): {s['status']} - {s['reason']}")
     flagged = len(summary["flagged"])
     print(f"{flagged} of {summary['cases_total']} cases need attention")
+    report_path = settings.output_dir / "batches" / summary["batch_id"] / "run_report.json"
+    if report_path.is_file():
+        counts = json.loads(report_path.read_text(encoding="utf-8"))["counts"]
+        print("run report: " + ", ".join(f"{name} {counts[name]}" for name in COUNT_ORDER))
     print(f"batch {summary['batch_id']} (attempt {summary['attempt_id']})")
     return 0

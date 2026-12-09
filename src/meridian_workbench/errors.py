@@ -27,3 +27,6 @@ class QualityGateFailed(IntakeError):
  
 class ReconciliationError(IntakeError):
     """Accepted plus quarantined does not equal the input. This is a bug in our code."""
+
+class ContractViolation(IntakeError):
+    """A readable record breaks a data contract: a pattern, a range or a linked rule."""

@@ -3,6 +3,8 @@
 import csv
 import json
 from pathlib import Path
+from dataclasses import asdict
+from meridian_workbench.errors import ContractViolation, MalformedRecord, UnreadableSource
  
 from meridian_workbench.domain import (
     InventoryInfo,
@@ -20,6 +22,13 @@ from meridian_workbench.parsing import (
     parse_units,
     require_text,
 )
+from meridian_workbench.contracts import (
+    CaseContract,
+    InventoryContract,
+    ShipmentContract,
+    validate_record,
+)
+
  
  
 def read_csv_rows(path: Path) -> list[tuple[int, dict[str, str | None]]]:
@@ -40,7 +49,8 @@ def load_cases(path: Path) -> tuple[list[tuple[int, SupportCase]], Ledger]:
                 order_status=parse_status(row.get("order_status")),
                 promised_date=parse_date(row.get("promised_date")),
             )
-        except MalformedRecord as problem:
+            validate_record(CaseContract, asdict(case))
+        except (MalformedRecord,ContractViolation) as problem:
             ledger.reject(row_number, RejectCategory.MALFORMED, str(dict(row)), str(problem))
             continue
         rows.append((row_number, case))
