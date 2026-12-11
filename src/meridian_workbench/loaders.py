@@ -1,11 +1,16 @@
 """Read each source file row by row. Every row is accepted, or quarantined with a reason."""
- 
+
 import csv
 import json
-from pathlib import Path
 from dataclasses import asdict
-from meridian_workbench.errors import ContractViolation, MalformedRecord, UnreadableSource
- 
+from pathlib import Path
+
+from meridian_workbench.contracts import (
+    CaseContract,
+    InventoryContract,
+    ShipmentContract,
+    validate_record,
+)
 from meridian_workbench.domain import (
     InventoryInfo,
     Ledger,
@@ -14,7 +19,7 @@ from meridian_workbench.domain import (
     SourceEvidence,
     SupportCase,
 )
-from meridian_workbench.errors import MalformedRecord, UnreadableSource
+from meridian_workbench.errors import ContractViolation, MalformedRecord, UnreadableSource
 from meridian_workbench.parsing import (
     parse_amount,
     parse_date,
@@ -22,21 +27,23 @@ from meridian_workbench.parsing import (
     parse_units,
     require_text,
 )
-from meridian_workbench.contracts import (
-    CaseContract,
-    InventoryContract,
-    ShipmentContract,
-    validate_record,
-)
 
- 
- 
+
+def _category(problem: Exception) -> RejectCategory:
+    """A contract failure is a different kind of problem from text we could not read."""
+    return (
+        RejectCategory.CONTRACT
+        if isinstance(problem, ContractViolation)
+        else RejectCategory.MALFORMED
+    )
+
+
 def read_csv_rows(path: Path) -> list[tuple[int, dict[str, str | None]]]:
     """Each row with its line number. Line 1 is the header, so the first data row is line 2."""
     with open(path, newline="", encoding="utf-8") as f:
         return [(number, row) for number, row in enumerate(csv.DictReader(f), start=2)]
- 
- 
+
+
 def load_cases(path: Path) -> tuple[list[tuple[int, SupportCase]], Ledger]:
     ledger = Ledger(path.name)
     rows: list[tuple[int, SupportCase]] = []
@@ -50,14 +57,14 @@ def load_cases(path: Path) -> tuple[list[tuple[int, SupportCase]], Ledger]:
                 promised_date=parse_date(row.get("promised_date")),
             )
             validate_record(CaseContract, asdict(case))
-        except (MalformedRecord,ContractViolation) as problem:
-            ledger.reject(row_number, RejectCategory.MALFORMED, str(dict(row)), str(problem))
+        except (MalformedRecord, ContractViolation) as problem:
+            ledger.reject(row_number, _category(problem), str(dict(row)), str(problem))
             continue
         rows.append((row_number, case))
     ledger.accepted = len(rows)
     return rows, ledger
- 
- 
+
+
 def load_notes(path: Path) -> tuple[list[SourceEvidence], Ledger]:
     """notes.json has no line numbers, so the row number is the item's position (1 is first)."""
     ledger = Ledger(path.name)
@@ -85,8 +92,8 @@ def load_notes(path: Path) -> tuple[list[SourceEvidence], Ledger]:
         notes.append(note)
     ledger.accepted = len(notes)
     return notes, ledger
- 
- 
+
+
 def load_shipments(path: Path) -> tuple[dict[str, ShipmentInfo], Ledger]:
     ledger = Ledger(path.name)
     shipments: dict[str, ShipmentInfo] = {}
@@ -102,17 +109,19 @@ def load_shipments(path: Path) -> tuple[dict[str, ShipmentInfo], Ledger]:
                     f"order_id {order_id} already has a shipment; the first row is kept",
                 )
                 continue
-            shipments[order_id] = ShipmentInfo(
+            info = ShipmentInfo(
                 carrier=require_text(row.get("carrier"), "carrier"),
                 shipment_status=require_text(row.get("shipment_status"), "shipment_status"),
                 last_scan_date=parse_date(row.get("last_scan_date"), "last_scan_date"),
             )
-        except MalformedRecord as problem:
-            ledger.reject(row_number, RejectCategory.MALFORMED, str(dict(row)), str(problem))
+            validate_record(ShipmentContract, asdict(info))
+            shipments[order_id] = info
+        except (MalformedRecord, ContractViolation) as problem:
+            ledger.reject(row_number, _category(problem), str(dict(row)), str(problem))
     ledger.accepted = len(shipments)
     return shipments, ledger
- 
- 
+
+
 def load_inventory(path: Path) -> tuple[dict[str, InventoryInfo], Ledger]:
     ledger = Ledger(path.name)
     inventory: dict[str, InventoryInfo] = {}
@@ -128,12 +137,14 @@ def load_inventory(path: Path) -> tuple[dict[str, InventoryInfo], Ledger]:
                     f"order_id {order_id} already has an inventory line; the first row is kept",
                 )
                 continue
-            inventory[order_id] = InventoryInfo(
+            line = InventoryInfo(
                 sku=require_text(row.get("sku"), "sku"),
                 units_on_hand=parse_units(row.get("units_on_hand")),
                 unit_value=parse_amount(row.get("unit_value")),
             )
-        except MalformedRecord as problem:
-            ledger.reject(row_number, RejectCategory.MALFORMED, str(dict(row)), str(problem))
+            validate_record(InventoryContract, asdict(line))
+            inventory[order_id] = line
+        except (MalformedRecord, ContractViolation) as problem:
+            ledger.reject(row_number, _category(problem), str(dict(row)), str(problem))
     ledger.accepted = len(inventory)
     return inventory, ledger

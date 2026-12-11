@@ -87,6 +87,3 @@ def hide_raw(rows: list[dict[str, str]], show_raw: bool) -> list[dict[str, str]]
 
 def check_password(entered: str, expected: str) -> bool:
     return hmac.compare_digest(entered.encode("utf-8"), expected.encode("utf-8"))
-
-
-## http://localhost:8501/

@@ -38,7 +38,6 @@ def password_gate() -> None:
     if st.session_state.get("unlocked"):
         return
     if not expected:
-        print("INSIDE ALLOW_NO_PWD")
         if os.environ.get("ALLOW_NO_PASSWORD") == "1":
             return
         st.error("APP_PASSWORD is not set. Set it, or set ALLOW_NO_PASSWORD=1 for a local run.")
@@ -77,13 +76,9 @@ columns = st.columns(len(counts))
 for column, (name, value) in zip(columns, counts, strict=True):
     column.metric(name.capitalize(), value)
 
-fresh = report.get("freshness")
-if fresh is None:
-    st.info("Shipment freshness information is not available for this batch report.")
-elif fresh["status"] == "FRESH":
+fresh = report["freshness"]
+if fresh["status"] == "FRESH":
     st.success(f"Shipment data is fresh: newest scan {fresh['newest_scan']}")
-elif fresh["status"] == "NO_DATA":
-    st.warning("Shipment freshness could not be determined: no shipment scans were found.")
 else:
     st.warning(f"Shipment data is {fresh['status']}: newest scan {fresh['newest_scan']}")
 

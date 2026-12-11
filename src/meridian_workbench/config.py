@@ -32,7 +32,7 @@ class Settings:
     retry_max_attempts: int
     retry_base_seconds: float
     retry_cap_seconds: float
-    #max_scan_age_days: int
+    max_scan_age_days: int
     # repr=False keeps the key out of print(settings) and out of error messages
     api_key: str | None = field(default=None, repr=False)
 
@@ -76,6 +76,6 @@ def load_settings() -> Settings:
         retry_max_attempts=int(raw["retry"]["max_attempts"]),
         retry_base_seconds=float(raw["retry"]["base_seconds"]),
         retry_cap_seconds=float(raw["retry"]["cap_seconds"]),
-        #max_scan_age_days=int(raw["contracts"]["max_scan_age_days"]),
+        max_scan_age_days=int(raw["contracts"]["max_scan_age_days"]),
         api_key=os.environ.get("MERIDIAN_LLM_API_KEY") or None,
     )

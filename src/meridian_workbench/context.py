@@ -1,5 +1,5 @@
 """Link each case to its shipment, inventory and note evidence."""
- 
+
 from meridian_workbench.domain import (
     CaseContext,
     InventoryInfo,
@@ -7,8 +7,8 @@ from meridian_workbench.domain import (
     SourceEvidence,
     SupportCase,
 )
- 
- 
+
+
 def build_contexts(
     cases: list[SupportCase],
     notes: list[SourceEvidence],
@@ -18,7 +18,7 @@ def build_contexts(
     notes_by_case: dict[str, list[SourceEvidence]] = {}
     for note in notes:
         notes_by_case.setdefault(note.case_id, []).append(note)
- 
+
     return [
         CaseContext(
             case=case,

@@ -1,10 +1,10 @@
 """A thin model client. One call, one timeout, and every failure translated into a name we own."""
- 
+
 from dataclasses import dataclass
- 
+
 from meridian_workbench.config import Settings
- 
- 
+
+
 @dataclass(frozen=True)
 class LlmReply:
     text: str
@@ -12,38 +12,38 @@ class LlmReply:
     input_tokens: int
     output_tokens: int
     finish_reason: str
- 
- 
+
+
 class LlmError(Exception):
     """Base class for every model-call problem."""
- 
- 
+
+
 class MissingApiKeyError(LlmError):
     """No key is configured. Waiting will not add one, so this is never retried."""
- 
- 
+
+
 class LlmTimeout(LlmError):
     """The service did not answer in time. Retryable."""
- 
- 
+
+
 class LlmRateLimited(LlmError):
     """The service said 429 Too Many Requests. Retryable."""
- 
- 
+
+
 class LlmServerError(LlmError):
     """The service answered with a 5xx error. Retryable."""
- 
- 
+
+
 class LlmCallFailed(LlmError):
     """Any other failure from the SDK. Not retried."""
- 
- 
+
+
 def call_model(prompt: str, settings: Settings) -> LlmReply:
     if not settings.api_key:
         raise MissingApiKeyError("MERIDIAN_LLM_API_KEY is not set")
- 
+
     import anthropic
- 
+
     client = anthropic.Anthropic(
         api_key=settings.api_key,
         timeout=settings.timeout_seconds,
@@ -64,7 +64,7 @@ def call_model(prompt: str, settings: Settings) -> LlmReply:
     except anthropic.APIError as error:  # last: the catch-all
         # Name the kind of failure only. Never put the key or the request in the message.
         raise LlmCallFailed(type(error).__name__) from error
- 
+
     text = "".join(block.text for block in response.content if block.type == "text")
     return LlmReply(
         text=text,
