@@ -100,7 +100,9 @@ def process_cases(
         result = build_result(context.case, note, settings.batch_date)
         if result["needs_interpretation"] and note is not None:
             with timed() as timing:
-                suggestion = get_suggestion(context.case.case_id, note, settings, caller=caller)
+                suggestion = get_suggestion(
+                    context.case.case_id, note, settings, caller=caller, logger=logger
+                )
             result["suggestion"] = suggestion_to_dict(suggestion)
             if logger:
                 meta = suggestion.meta

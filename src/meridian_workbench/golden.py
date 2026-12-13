@@ -11,6 +11,7 @@ from typing import Any
 from meridian_workbench.ai_client import get_suggestion
 from meridian_workbench.config import Settings, load_settings
 from meridian_workbench.domain import IssueFamily, OrderStatus, SourceEvidence, SupportCase
+from meridian_workbench.fileio import read_json
 from meridian_workbench.results import suggestion_to_dict
 from meridian_workbench.rules import needs_attention
 
@@ -38,8 +39,7 @@ class GoldenItem:
 
 
 def load_golden(path: Path) -> list[GoldenItem]:
-    with open(path, encoding="utf-8") as f:
-        raw = json.load(f)
+    raw = read_json(path)
     return [
         GoldenItem(
             golden_id=item["golden_id"],

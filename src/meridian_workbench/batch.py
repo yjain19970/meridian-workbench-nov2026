@@ -3,7 +3,6 @@
 import csv
 import hashlib
 import json
-import os
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from meridian_workbench.domain import RejectedRecord
+from meridian_workbench.fileio import atomic_write
 
 
 def batch_id_for(files: Sequence[Path], batch_date: date, rules_text: str) -> str:
@@ -39,22 +39,19 @@ def new_attempt_id() -> str:
 
 def write_json_atomic(path: Path, data: Any) -> None:
     """Write to a temporary name, then rename. A reader never sees a half-written file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
-    os.replace(temp, path)
+    text = json.dumps(data, indent=2, sort_keys=True)  # built first: bad data fails before any file
+    with atomic_write(path) as f:
+        f.write(text)
 
 
 def write_quarantine(rejected: Sequence[RejectedRecord], path: Path) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    with open(temp, "w", newline="", encoding="utf-8") as f:
+    with atomic_write(path, newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["source", "row_number", "category", "reason", "raw"])
         for record in sorted(rejected, key=lambda r: (r.source, r.row_number)):
             writer.writerow(
                 [record.source, record.row_number, str(record.category), record.reason, record.raw]
             )
-    os.replace(temp, path)
 
 
 def log_attempt(out_dir: Path, attempt_id: str, outcome: str) -> None:

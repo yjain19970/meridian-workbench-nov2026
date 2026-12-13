@@ -14,6 +14,12 @@ does not match this page, the page wins and the code gets fixed.
 | Suggestion | What a model proposes after reading a note. It has a status, always keeps its `case_id` and `source_note_id`, and is never written back into a fact. | `CaseSuggestion` |
 | Batch | The work for one set of input files, one date and one set of rules. It has a stable ID. | `batch_id_for` |
 | Attempt | One run of a batch. Each attempt has its own ID and a line in `attempts.log`. | `new_attempt_id` |
+| Closure | A function that remembers variables from the function it was made inside. | `decorator`, `wrapper` in `retry_transient` |
+| Decorator | A function that takes a function and returns a wrapped version of it. Written with `@name` above the `def`. | `count_calls`, `retry_transient` |
+| Context manager | An object for a `with` block. It sets something up on the way in and always cleans up on the way out, even after an error. | `atomic_write`, `timed` |
+| Transient error | A failure that may pass if you wait and try again: a timeout, a 429, a 5xx. Bad data and a missing key are not transient. | `RETRYABLE` |
+| Gateway | The single place every model call goes through, so timing, retry and logging are written once. | `ModelGateway` |
+| Call trace | A record of one model call that holds hashes, versions, counts and times, never text. | `CallTrace` |
 
 ## Rules we agreed
 

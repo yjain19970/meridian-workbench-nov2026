@@ -5,7 +5,6 @@ Every outcome ends in one SuggestionStatus. A missing answer is never replaced b
 """
 
 import json
-import random
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +22,8 @@ from meridian_workbench.domain import (
     SuggestionStatus,
 )
 from meridian_workbench.errors import RuleFailure
+from meridian_workbench.fileio import read_json
+from meridian_workbench.gateway import Caller, ModelGateway
 from meridian_workbench.llm_client import (
     LlmError,
     LlmRateLimited,
@@ -30,9 +31,7 @@ from meridian_workbench.llm_client import (
     LlmTimeout,
     call_model,
 )
-from meridian_workbench.retry import call_with_retry
-
-Caller = Callable[[str, Settings], LlmReply]
+from meridian_workbench.logs import RunLogger
 
 
 def build_prompt(note: SourceEvidence) -> str:
@@ -106,8 +105,7 @@ def interpret_reply(
 
 
 def read_recorded(case_id: str, note: SourceEvidence, settings: Settings) -> CaseSuggestion:
-    with open(settings.fixtures_dir / "recorded_responses.json", encoding="utf-8") as f:
-        responses = json.load(f)
+    responses = read_json(settings.fixtures_dir / "recorded_responses.json")
     meta = CallMetadata("recorded", "recorded", settings.prompt_version, 0, 0, "recorded")
     data = responses.get(note.note_id)
     if data is None:
@@ -126,7 +124,7 @@ def load_cache(path: Path) -> dict[str, str]:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path)
     except json.JSONDecodeError as error:
         raise RuleFailure(f"{path.name} is not valid JSON; delete it and run again") from error
     return data
@@ -145,6 +143,7 @@ def get_suggestion(
     settings: Settings,
     caller: Caller = call_model,
     sleep: Callable[[float], None] = time.sleep,
+    logger: RunLogger | None = None,
 ) -> CaseSuggestion:
     if settings.ai_mode == "recorded":
         return read_recorded(case_id, note, settings)
@@ -163,9 +162,10 @@ def get_suggestion(
         )
         return interpret_reply(cache[key], case_id, note, meta)
 
+    gateway = ModelGateway(settings, caller, logger=logger, sleep=sleep)
     prompt = build_prompt(note)
     try:
-        reply = _ask(prompt, settings, caller, sleep)
+        reply = gateway.call(prompt)
     except LlmTimeout:
         return _unavailable(
             case_id, note, settings, f"model timed out after {settings.retry_max_attempts} attempts"
@@ -192,7 +192,7 @@ def get_suggestion(
     if suggestion.status is SuggestionStatus.INVALID_REPLY and suggestion.reason == NOT_JSON:
         # One repair attempt for a formatting failure. Wrong values are never "repaired".
         try:
-            fixed = _ask(build_repair_prompt(reply.text), settings, caller, sleep)
+            fixed = gateway.call(build_repair_prompt(reply.text), purpose="repair")
         except LlmError as error:
             return _unavailable(case_id, note, settings, f"repair attempt failed: {error}")
         combined = LlmReply(
@@ -210,17 +210,3 @@ def get_suggestion(
         cache[key] = reply.text  # only valid, usable replies are kept for reuse
         write_json_atomic(settings.cache_path, cache)
     return suggestion
-
-
-def _ask(
-    prompt: str, settings: Settings, caller: Caller, sleep: Callable[[float], None]
-) -> LlmReply:
-    """One model call with bounded retries. A repair call uses the same limits."""
-    return call_with_retry(
-        lambda: caller(prompt, settings),
-        max_attempts=settings.retry_max_attempts,
-        base=settings.retry_base_seconds,
-        cap=settings.retry_cap_seconds,
-        rng=random.Random(),
-        sleep=sleep,
-    )

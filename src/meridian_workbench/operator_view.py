@@ -3,13 +3,13 @@
 The screen reads files that a run already wrote. It never runs a batch and never calls a model.
 """
 
-import csv
 import hmac
 import json
 import os
 from pathlib import Path
 from typing import Any
 
+from meridian_workbench.fileio import read_csv_dicts, read_json
 from meridian_workbench.logs import read_events
 from meridian_workbench.report import COUNT_ORDER
 
@@ -39,12 +39,11 @@ def find_batches(root: Path) -> list[Path]:
 
 def load_batch(folder: Path) -> dict[str, Any]:
     report_path = folder / "run_report.json"
-    report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else None
-    quarantine: list[dict[str, str]] = []
+    report = read_json(report_path) if report_path.is_file() else None
+    quarantine: list[dict[str, str | None]] = []
     quarantine_path = folder / "quarantine.csv"
     if quarantine_path.is_file():
-        with open(quarantine_path, newline="", encoding="utf-8") as f:
-            quarantine = list(csv.DictReader(f))
+        quarantine = read_csv_dicts(quarantine_path)
     return {
         "batch_id": folder.name,
         "report": report,

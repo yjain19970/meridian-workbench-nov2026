@@ -1,6 +1,5 @@
 """Read each source file row by row. Every row is accepted, or quarantined with a reason."""
 
-import csv
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -20,6 +19,7 @@ from meridian_workbench.domain import (
     SupportCase,
 )
 from meridian_workbench.errors import ContractViolation, MalformedRecord, UnreadableSource
+from meridian_workbench.fileio import read_csv_dicts, read_json
 from meridian_workbench.parsing import (
     parse_amount,
     parse_date,
@@ -40,8 +40,7 @@ def _category(problem: Exception) -> RejectCategory:
 
 def read_csv_rows(path: Path) -> list[tuple[int, dict[str, str | None]]]:
     """Each row with its line number. Line 1 is the header, so the first data row is line 2."""
-    with open(path, newline="", encoding="utf-8") as f:
-        return [(number, row) for number, row in enumerate(csv.DictReader(f), start=2)]
+    return list(enumerate(read_csv_dicts(path), start=2))
 
 
 def load_cases(path: Path) -> tuple[list[tuple[int, SupportCase]], Ledger]:
@@ -70,8 +69,7 @@ def load_notes(path: Path) -> tuple[list[SourceEvidence], Ledger]:
     ledger = Ledger(path.name)
     notes: list[SourceEvidence] = []
     try:
-        with open(path, encoding="utf-8") as f:
-            items = json.load(f)
+        items = read_json(path)
     except json.JSONDecodeError as error:
         raise UnreadableSource(f"{path.name} is not valid JSON: {error}") from error
     if not isinstance(items, list):

@@ -80,7 +80,7 @@ mypy
 ruff check .
 ```
 
-Success looks like `46 passed`, `Success: no issues found in 27 source files` and `All checks passed!`.
+Success looks like `114 passed`, `Success: no issues found in 45 source files` and `All checks passed!`.
 
 ## Settings
 
@@ -133,9 +133,13 @@ src/meridian_workbench/   the program
     domain.py             the vocabulary: facts, ledgers, decisions and suggestions
     loaders.py            read each file row by row; accept or quarantine every row
     reconcile.py          required files, duplicate policy, quality gate, the books
+    fileio.py             read JSON and CSV, and write a file safely (Class 6)
     batch.py              batch ID, attempt ID, safe file writes, the attempt log
     retry.py              bounded retry with backoff and jitter
+    decorators.py         count_calls and retry_transient (Class 6)
+    retry_compare.py      the same retry rule written with tenacity, for comparison (Class 6)
     llm_client.py         one model call; SDK errors become our own names
+    gateway.py            the one door to the model: timing, retry, usage, trace (Class 6)
     ai_client.py          suggestion statuses, the cache, recorded and live modes
     pipeline.py           the run, from files to report
 tests/                    pytest checks for every failure path and for reruns
@@ -159,6 +163,15 @@ Check the AI behaviour on the golden set (a repeatable report, no key needed):
 ```
 python -m meridian_workbench.evaluation
 ```
+
+## Reusable building blocks (Class 6)
+
+Class 6 moved repeated work into small shared pieces. The results did not change: the evaluation report and the attention report are byte-identical before and after.
+
+- `fileio.py`: `read_json`, `read_csv_dicts` and the `atomic_write` context manager. If a write fails halfway, the temporary file is removed and the old file is left as it was.
+- `decorators.py`: `count_calls` (counts calls) and `retry_transient(...)` (a decorator that takes settings and retries only transient model errors).
+- `gateway.py`: `ModelGateway` is the one door to the model. Every call is timed, retried by the same rule and recorded as a `CallTrace`: a short hash of the prompt, the prompt version, the model settings, the number of attempts, the latency and the token counts. It never keeps prompt, note or reply text. In a live run each call also adds one `model_call` line to `run.log.jsonl`, with the same ten keys as every other line.
+- `retry_compare.py`: the same rule written with the `tenacity` library, used only by `tests/test_retry_compare.py`. The pipeline does not import it.
 
 ## Operator view
 
