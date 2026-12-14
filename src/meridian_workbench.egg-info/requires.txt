@@ -10,3 +10,4 @@ ruff==0.6.9
 mypy==1.11.2
 pytest==8.3.3
 tenacity==9.2.1
+hypothesis==6.115.0

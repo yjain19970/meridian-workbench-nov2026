@@ -32,6 +32,7 @@ src/meridian_workbench.egg-info/dependency_links.txt
 src/meridian_workbench.egg-info/requires.txt
 src/meridian_workbench.egg-info/top_level.txt
 src/meridian_workbench/scratch/digits.py
+src/meridian_workbench/scratch/test_loop_demo.py
 tests/test_ai_client.py
 tests/test_contracts.py
 tests/test_decorators.py
@@ -44,6 +45,9 @@ tests/test_loading.py
 tests/test_logs_report.py
 tests/test_operator_view.py
 tests/test_parsing.py
+tests/test_properties.py
+tests/test_reconcile.py
+tests/test_regressions.py
 tests/test_repair_evaluation.py
 tests/test_rerun.py
 tests/test_retry.py

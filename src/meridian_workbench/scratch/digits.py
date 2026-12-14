@@ -1,6 +1,8 @@
 from meridian_workbench.parsing import parse_amount, parse_date, parse_units
 from meridian_workbench.errors import MalformedRecord
 
+
+
 print("parse_units('١٢') ->", parse_units("١٢"))
 print("parse_amount('١٩.٩٩') ->", repr(parse_amount("١٩.٩٩")))
 try:

@@ -7,10 +7,10 @@ from decimal import Decimal, InvalidOperation
 from meridian_workbench.domain import OrderStatus
 from meridian_workbench.errors import MalformedRecord
 
-DATE_SHAPE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-AMOUNT_SHAPE = re.compile(r"^\d+\.\d{2}$")  # money: digits, a dot, exactly two decimal places
-UNITS_SHAPE = re.compile(r"^\d+$")  # a whole, non-negative count
-
+# [0-9], not \d: in Python \d also matches digits from other scripts, such as Arabic-Indic "١٢".
+DATE_SHAPE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+AMOUNT_SHAPE = re.compile(r"^[0-9]+\.[0-9]{2}$")  # money: digits, a dot, exactly two decimals
+UNITS_SHAPE = re.compile(r"^[0-9]+$")  # a whole, non-negative count
 
 def require_text(raw: str | None, field: str) -> str:
     """A field must exist and not be blank. Surrounding spaces are removed."""

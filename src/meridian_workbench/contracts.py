@@ -41,8 +41,8 @@ class _Contract(BaseModel):
 
 
 class CaseContract(_Contract):
-    case_id: str = Field(pattern=r"^C-\d{4}$")
-    order_id: str = Field(pattern=r"^O-\d{4}$")
+    case_id: str = Field(pattern=r"^C-[0-9]{4}$")
+    order_id: str = Field(pattern=r"^O-[0-9]{4}$")
     order_status: OrderStatus
     promised_date: date
 
@@ -64,7 +64,7 @@ class ShipmentContract(_Contract):
 
 
 class InventoryContract(_Contract):
-    sku: str = Field(pattern=r"^SKU-\d{3}$")
+    sku: str = Field(pattern=r"^SKU-[0-9]{3}$")
     units_on_hand: int = Field(ge=0, le=100_000)
     unit_value: Decimal = Field(ge=0, max_digits=9, decimal_places=2)
 
