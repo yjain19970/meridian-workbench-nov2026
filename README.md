@@ -124,6 +124,11 @@ python -m meridian_workbench.golden score
 
 Fill in `golden/scoring_baseline.csv` between the two commands. `blank-sheet` creates a fresh empty sheet and overwrites the old one, so use it once.
 
+## Architecture diagrams
+
+See [docs/workbench_flow.md](docs/workbench_flow.md) for the end-to-end flow, batch sequence,
+and read-only operator-view sequence.
+
 ## Project layout
 
 ```
@@ -147,7 +152,7 @@ data/                     cases.csv, notes.json, shipments.csv, inventory.csv
 config/                   settings.toml
 fixtures/                 recorded model responses, rows with deliberate errors
 golden/                   the golden set, the hand-scoring sheet and the extra cases
-docs/                     terminology.md, incident_update_template.md
+docs/                     workbench_flow.md, terminology.md, incident_update_template.md
 outputs/                  generated batch folders (not committed)
 ```
 

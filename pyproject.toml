@@ -32,3 +32,11 @@ warn_unused_ignores = true
  
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: one function or class on its own",
+    "contract: a promise about the shape of a record, a reply or a log line",
+    "regression: a failure we have really seen, kept out for good",
+    "e2e: a whole batch run, from files in to files out",
+    "capability: a harder case we are still learning to pass; a known gap may be expected to fail",
+]

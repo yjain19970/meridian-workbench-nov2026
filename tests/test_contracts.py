@@ -7,6 +7,8 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+pytestmark = pytest.mark.contract 
+
 from meridian_workbench.config import load_settings
 from meridian_workbench.contracts import (
     CaseContract,
