@@ -32,6 +32,7 @@ from meridian_workbench.llm_client import (
     call_model,
 )
 from meridian_workbench.logs import RunLogger
+MODEL_DECLINED = "the model declined to answer"  # a fixed reason code: it never holds note text
 
 
 def build_prompt(note: SourceEvidence) -> str:
@@ -186,6 +187,11 @@ def get_suggestion(
             r.output_tokens,
             r.finish_reason,
             detail,
+        )
+    if reply.finish_reason =="refusal":
+        # A refusal is not a formatting failure, so asking again (a repair) cannot help.
+        return _status(
+            case_id, note, meta_for(reply), SuggestionStatus.INVALID_REPLY, MODEL_DECLINED
         )
 
     suggestion = interpret_reply(reply.text, case_id, note, meta_for(reply))

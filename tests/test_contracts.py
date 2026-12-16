@@ -7,8 +7,6 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-pytestmark = pytest.mark.contract 
-
 from meridian_workbench.config import load_settings
 from meridian_workbench.contracts import (
     CaseContract,
@@ -21,6 +19,8 @@ from meridian_workbench.contracts import (
 from meridian_workbench.domain import OrderStatus, RejectCategory, SourceEvidence
 from meridian_workbench.errors import ContractViolation
 from meridian_workbench.loaders import load_cases
+
+pytestmark = pytest.mark.contract
 
 NOTE = SourceEvidence("N-01", "C-1002", "Held at depot awaiting address confirmation")
 GOOD = {
