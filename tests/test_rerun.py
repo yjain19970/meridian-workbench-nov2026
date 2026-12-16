@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from pathlib import Path
+
 import pytest
 
 from meridian_workbench.config import Settings
@@ -14,6 +15,7 @@ REPLY = (
 )
 
 pytestmark = pytest.mark.e2e
+
 
 def test_rerun_same_batch_does_not_duplicate(
     settings_for: Callable[..., Settings], data_dir: Path
